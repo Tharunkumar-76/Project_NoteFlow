@@ -1,0 +1,1184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model activity_log {
+  id               Int                      @id @default(autoincrement())
+  user_id          Int
+  action_type      activity_log_action_type
+  item_id          Int?
+  duration_seconds Int?                     @default(0)
+  created_at       DateTime?                @default(now()) @db.Timestamp(0)
+  users            users                    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "activity_log_ibfk_1")
+
+  @@index([user_id], map: "user_id")
+}
+
+model admin_audit_log {
+  id          Int       @id @default(autoincrement())
+  admin_id    Int
+  action      String    @db.VarChar(255)
+  details     String?   @db.Text
+  created_at  DateTime? @default(now()) @db.Timestamp(0)
+  users       users     @relation(fields: [admin_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "admin_audit_log_ibfk_1")
+
+  @@index([admin_id], map: "admin_id")
+}
+
+model annotations {
+  id             Int       @id @default(autoincrement())
+  user_id        Int
+  note_id        Int
+  highlight_text String    @db.Text
+  comment        String?   @db.Text
+  color          String?   @default("#fbbf24") @db.VarChar(20)
+  start_offset   Int?      @default(0)
+  end_offset     Int?      @default(0)
+  is_public      Boolean?  @default(true)
+  created_at     DateTime? @default(now()) @db.Timestamp(0)
+  users          users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "annotations_ibfk_1")
+  notes          notes     @relation(fields: [note_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "annotations_ibfk_2")
+
+  @@index([note_id], map: "idx_annotations_note")
+  @@index([user_id], map: "user_id")
+}
+
+model bookmarks {
+  id            Int                 @id @default(autoincrement())
+  user_id       Int
+  item_type     bookmarks_item_type
+  item_id       Int
+  collection_id Int?
+  created_at    DateTime?           @default(now()) @db.Timestamp(0)
+  users         users               @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "bookmarks_ibfk_1")
+  collections   collections?        @relation(fields: [collection_id], references: [id], onUpdate: NoAction, map: "bookmarks_ibfk_2")
+
+  @@unique([user_id, item_type, item_id], map: "unique_bookmark")
+  @@index([collection_id], map: "collection_id")
+}
+
+model collections {
+  id          Int         @id @default(autoincrement())
+  user_id     Int
+  name        String      @db.VarChar(100)
+  description String?     @db.Text
+  color       String?     @default("#6366f1") @db.VarChar(20)
+  created_at  DateTime?   @default(now()) @db.Timestamp(0)
+  bookmarks   bookmarks[]
+  users       users       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "collections_ibfk_1")
+
+  @@index([user_id], map: "user_id")
+}
+
+model comment_votes {
+  id         Int                     @id @default(autoincrement())
+  user_id    Int
+  comment_id Int
+  vote_type  comment_votes_vote_type
+  created_at DateTime?               @default(now()) @db.Timestamp(0)
+  users      users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "comment_votes_ibfk_1")
+  comments   comments                @relation(fields: [comment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "comment_votes_ibfk_2")
+
+  @@unique([user_id, comment_id], map: "unique_comment_vote")
+  @@index([comment_id], map: "comment_id")
+}
+
+model comments {
+  id             Int                @id @default(autoincrement())
+  user_id        Int
+  item_type      comments_item_type
+  item_id        Int
+  parent_id      Int?
+  content        String             @db.Text
+  upvotes        Int?               @default(0)
+  created_at     DateTime?          @default(now()) @db.Timestamp(0)
+  comment_votes  comment_votes[]
+  users          users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "comments_ibfk_1")
+  comments       comments?          @relation("commentsTocomments", fields: [parent_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "comments_ibfk_2")
+  other_comments comments[]         @relation("commentsTocomments")
+
+  @@index([item_type, item_id], map: "idx_comments_item")
+  @@index([parent_id], map: "parent_id")
+  @@index([user_id], map: "user_id")
+}
+
+model rate_limit_windows {
+  key_hash          String   @id @db.VarChar(64)
+  limiter_key       String   @db.VarChar(191)
+  count             Int      @default(1)
+  window_started_at DateTime @db.Timestamp(0)
+  expires_at        DateTime @db.Timestamp(0)
+  created_at        DateTime @default(now()) @db.Timestamp(0)
+  updated_at        DateTime @updatedAt @db.Timestamp(0)
+
+  @@index([expires_at], map: "idx_rate_limit_expires")
+  @@index([limiter_key], map: "idx_rate_limit_key")
+}
+
+model content_cross_refs {
+  id                 Int                          @id @default(autoincrement())
+  item_type          content_cross_refs_item_type
+  item_id            Int
+  related_subject_id Int
+  created_by         Int
+  created_at         DateTime?                    @default(now()) @db.Timestamp(0)
+  subjects           subjects                     @relation(fields: [related_subject_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "content_cross_refs_ibfk_1")
+  users              users                        @relation(fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "content_cross_refs_ibfk_2")
+
+  @@unique([item_type, item_id, related_subject_id], map: "unique_ref")
+  @@index([created_by], map: "created_by")
+  @@index([related_subject_id], map: "related_subject_id")
+}
+
+model doubt_answers {
+  id              Int                           @id @default(autoincrement())
+  doubt_id        Int
+  answer          String                        @db.Text
+  is_ai_generated Boolean?                      @default(false)
+  is_verified     Boolean?                      @default(false)
+  context_chunks  Json?
+  answered_by     Int?
+  upvotes         Int?                          @default(0)
+  created_at      DateTime?                     @default(now()) @db.Timestamp(0)
+  teacher_status  doubt_answers_teacher_status? @default(NONE)
+  doubts          doubts                        @relation(fields: [doubt_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "doubt_answers_ibfk_1")
+  users           users?                        @relation(fields: [answered_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "doubt_answers_ibfk_2")
+
+  @@index([answered_by], map: "answered_by")
+  @@index([doubt_id], map: "doubt_id")
+}
+
+model doubt_links {
+  id                                         Int                   @id @default(autoincrement())
+  source_doubt_id                            Int
+  target_doubt_id                            Int
+  link_type                                  doubt_links_link_type
+  created_by                                 Int
+  created_at                                 DateTime?             @default(now()) @db.Timestamp(0)
+  doubts_doubt_links_source_doubt_idTodoubts doubts                @relation("doubt_links_source_doubt_idTodoubts", fields: [source_doubt_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "doubt_links_ibfk_1")
+  doubts_doubt_links_target_doubt_idTodoubts doubts                @relation("doubt_links_target_doubt_idTodoubts", fields: [target_doubt_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "doubt_links_ibfk_2")
+  users                                      users                 @relation(fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "doubt_links_ibfk_3")
+
+  @@unique([source_doubt_id, target_doubt_id], map: "unique_doubt_link")
+  @@index([created_by], map: "created_by")
+  @@index([target_doubt_id], map: "target_doubt_id")
+}
+
+model doubts {
+  id                                              Int                     @id @default(autoincrement())
+  title                                           String?                 @default("Untitled Doubt") @db.VarChar(255)
+  question                                        String                  @db.Text
+  what_i_tried                                    String?                 @db.Text
+  expected_format                                 doubts_expected_format? @default(BRIEF)
+  resource_link                                   String?                 @db.VarChar(500)
+  image_url                                       String?                 @db.VarChar(500)
+  subject_id                                      Int
+  module                                          String?                 @db.VarChar(100)
+  topic                                           String?                 @db.VarChar(255)
+  difficulty                                      doubts_difficulty?      @default(BEGINNER)
+  tags                                            Json?
+  urgency                                         doubts_urgency?         @default(MEDIUM)
+  related_to                                      doubts_related_to?      @default(CURIOSITY)
+  due_date                                        DateTime?               @db.Date
+  note_id                                         Int?
+  asked_by                                        Int
+  created_at                                      DateTime?               @default(now()) @db.Timestamp(0)
+  is_public                                       Boolean?                @default(false)
+  is_anonymous                                    Boolean?                @default(false)
+  target_faculty_id                               Int?
+  doubt_answers                                   doubt_answers[]
+  doubt_links_doubt_links_source_doubt_idTodoubts doubt_links[]           @relation("doubt_links_source_doubt_idTodoubts")
+  doubt_links_doubt_links_target_doubt_idTodoubts doubt_links[]           @relation("doubt_links_target_doubt_idTodoubts")
+  subjects                                        subjects                @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "doubts_ibfk_1")
+  users_doubts_asked_byTousers                    users                   @relation("doubts_asked_byTousers", fields: [asked_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "doubts_ibfk_2")
+  users_doubts_target_faculty_idTousers           users?                  @relation("doubts_target_faculty_idTousers", fields: [target_faculty_id], references: [id], onUpdate: NoAction, map: "fk_doubts_target_faculty")
+  trail_nodes                                     trail_nodes[]
+
+  @@index([asked_by], map: "asked_by")
+  @@index([target_faculty_id], map: "fk_doubts_target_faculty")
+  @@index([subject_id], map: "idx_doubts_subject")
+}
+
+model enrollments {
+  id          Int       @id @default(autoincrement())
+  student_id  Int
+  subject_id  Int
+  enrolled_at DateTime? @default(now()) @db.Timestamp(0)
+  users       users     @relation(fields: [student_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enrollments_ibfk_1")
+  subjects    subjects  @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "enrollments_ibfk_2")
+
+  @@unique([student_id, subject_id], map: "student_id")
+  @@index([student_id], map: "idx_enrollments_student")
+  @@index([subject_id], map: "subject_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model event_feedbacks {
+  id            Int       @id @default(autoincrement())
+  event_id      Int
+  student_id    Int
+  rating        Int
+  feedback_text String?   @db.Text
+  created_at    DateTime? @default(now()) @db.Timestamp(0)
+  events        events    @relation(fields: [event_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "event_feedbacks_ibfk_1")
+  users         users     @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "event_feedbacks_ibfk_2")
+
+  @@unique([event_id, student_id], map: "unique_event_feedback")
+  @@index([student_id], map: "student_id")
+}
+
+model events {
+  id                    Int               @id @default(autoincrement())
+  title                 String            @db.VarChar(255)
+  event_type            String            @db.VarChar(50)
+  description           String            @db.Text
+  date_time             DateTime          @db.DateTime(0)
+  end_date_time         DateTime?         @db.DateTime(0)
+  location              String            @db.VarChar(255)
+  pricing               String            @db.VarChar(100)
+  perks                 String?           @db.Text
+  prerequisites         String?           @db.Text
+  speakers              String?           @db.Text
+  max_team_size         String?           @db.VarChar(50)
+  registration_link     String?           @db.VarChar(500)
+  cover_image           String?           @db.LongText
+  capacity              String?           @db.VarChar(50)
+  created_by            Int
+  created_at            DateTime?         @default(now()) @db.Timestamp(0)
+  is_external           Boolean?          @default(false)
+  external_organizer    String?           @db.VarChar(255)
+  hostel_accommodations String?           @db.Text
+  contact_info          String?           @db.Text
+  registration_deadline DateTime?         @db.DateTime(0)
+  transport_provided    Boolean?          @default(false)
+  requires_approval     Boolean?          @default(false)
+  food_provided         String?           @db.Text
+  certificates_provided Boolean?          @default(false)
+  social_links          String?           @db.Text
+  eligibility_criteria  String?           @db.Text
+  selection_process     String?           @db.Text
+  prize_pool            String?           @db.Text
+  entry_fee             String?           @db.VarChar(100)
+  requires_team         Boolean?          @default(false)
+  itinerary             String?           @db.Text
+  is_feedback_enabled   Boolean?          @default(false)
+  event_feedbacks       event_feedbacks[]
+  users                 users             @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "events_ibfk_1")
+
+  @@index([created_by], map: "created_by")
+}
+
+model focus_sessions {
+  id                  Int       @id @default(autoincrement())
+  user_id             Int       @unique(map: "user_id")
+  is_active           Boolean?  @default(false)
+  last_heartbeat      DateTime? @default(now()) @db.Timestamp(0)
+  session_minutes     Int?      @default(25)
+  total_today_minutes Int?      @default(0)
+  sessions_today      Int?      @default(0)
+  session_date        DateTime? @db.Date
+  users               users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "focus_sessions_ibfk_1")
+
+  @@index([is_active], map: "idx_focus_active")
+  @@index([user_id], map: "idx_focus_user")
+}
+
+model group_members {
+  id           Int                 @id @default(autoincrement())
+  group_id     Int
+  user_id      Int
+  role         group_members_role? @default(MEMBER)
+  joined_at    DateTime?           @default(now()) @db.Timestamp(0)
+  study_groups study_groups        @relation(fields: [group_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "group_members_ibfk_1")
+  users        users               @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_members_ibfk_2")
+
+  @@unique([group_id, user_id], map: "group_id")
+  @@index([group_id], map: "idx_group_members_group")
+  @@index([user_id], map: "idx_group_members_user")
+}
+
+model group_messages {
+  id              Int                          @id @default(autoincrement())
+  group_id        Int
+  user_id         Int
+  message         String                       @db.Text
+  message_type    group_messages_message_type?  @default(TEXT)
+  attachment_url  String?                      @db.VarChar(500)
+  attachment_name String?                      @db.VarChar(255)
+  shared_note_id  Int?
+  shared_paper_id Int?
+  shared_video_id Int?
+  is_pinned       Boolean?                     @default(false)
+  is_deleted      Boolean?                     @default(false)
+  created_at      DateTime?                    @default(now()) @db.Timestamp(0)
+  study_groups    study_groups                 @relation(fields: [group_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "group_messages_ibfk_1")
+  users           users                        @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "group_messages_ibfk_2")
+  notes           notes?                       @relation(fields: [shared_note_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_gm_shared_note")
+  shared_paper    question_papers?             @relation("shared_paper_messages", fields: [shared_paper_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_gm_shared_paper")
+  shared_video    videos?                      @relation("shared_video_messages", fields: [shared_video_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_gm_shared_video")
+
+  @@index([group_id], map: "idx_group_messages_group")
+  @@index([user_id], map: "user_id")
+  @@index([shared_note_id], map: "idx_gm_shared_note")
+  @@index([shared_paper_id], map: "idx_gm_shared_paper")
+  @@index([shared_video_id], map: "idx_gm_shared_video")
+}
+
+model idea_votes {
+  id         Int                  @id @default(autoincrement())
+  idea_id    Int
+  user_id    Int
+  vote_type  idea_votes_vote_type
+  created_at DateTime?            @default(now()) @db.Timestamp(0)
+  ideas      ideas                @relation(fields: [idea_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "idea_votes_ibfk_1")
+  users      users                @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "idea_votes_ibfk_2")
+
+  @@unique([idea_id, user_id], map: "idea_id")
+  @@index([user_id], map: "user_id")
+}
+
+model ideas {
+  id         Int          @id @default(autoincrement())
+  title      String       @db.VarChar(255)
+  content    String       @db.Text
+  author_id  Int
+  tags       Json?
+  tech_stack String?      @db.Text
+  use_cases  String?      @db.Text
+  upvotes    Int?         @default(0)
+  created_at DateTime?    @default(now()) @db.Timestamp(0)
+  idea_votes idea_votes[]
+  users      users        @relation(fields: [author_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ideas_ibfk_1")
+
+  @@index([author_id], map: "idx_ideas_author")
+  @@index([upvotes(sort: Desc)], map: "idx_ideas_upvotes")
+}
+
+model knowledge_trails {
+  id             Int           @id @default(autoincrement())
+  title          String        @db.VarChar(200)
+  subject_id     Int?
+  description    String?       @db.Text
+  created_by     Int
+  is_public      Boolean?      @default(true)
+  created_at     DateTime?     @default(now()) @db.Timestamp(0)
+  difficulty     String?       @default("Beginner") @db.VarChar(50)
+  estimated_time String?       @default("30 mins") @db.VarChar(100)
+  subjects       subjects?     @relation(fields: [subject_id], references: [id], onUpdate: NoAction, map: "knowledge_trails_ibfk_1")
+  users          users         @relation(fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "knowledge_trails_ibfk_2")
+  trail_nodes    trail_nodes[]
+  trail_progress trail_progress[]
+  trail_comments trail_comments[]
+  trail_views    trail_views[]
+
+  @@index([created_by], map: "created_by")
+  @@index([subject_id], map: "subject_id")
+}
+
+model note_chunks {
+  id              Int               @id @default(autoincrement())
+  note_id         Int
+  chunk_index     Int
+  content         String            @db.Text
+  notes           notes             @relation(fields: [note_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "note_chunks_ibfk_1")
+  note_embeddings note_embeddings[]
+
+  @@index([note_id], map: "idx_note_chunks_note")
+}
+
+model note_embeddings {
+  id          Int         @id @default(autoincrement())
+  chunk_id    Int
+  subject_id  Int
+  embedding   Json
+  note_chunks note_chunks @relation(fields: [chunk_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "note_embeddings_ibfk_1")
+  subjects    subjects    @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "note_embeddings_ibfk_2")
+
+  @@index([chunk_id], map: "chunk_id")
+  @@index([subject_id], map: "idx_note_embeddings_subject")
+}
+
+model notes {
+  id          Int           @id @default(autoincrement())
+  title       String        @db.VarChar(255)
+  description String?       @db.Text
+  file_url    String        @db.VarChar(500)
+  subject_id  Int
+  uploaded_by Int
+  page_count       Int?                      @default(0)
+  difficulty_level content_difficulty_level? @default(BEGINNER)
+  importance       content_importance?       @default(MEDIUM)
+  tags             Json?
+  created_at       DateTime?                 @default(now()) @db.Timestamp(0)
+  unit             Int?
+  topics_covered   String?                   @db.Text
+  exam_weightage   String?                   @db.VarChar(100)
+  view_count       Int?                      @default(0)
+  download_count   Int?                      @default(0)
+  is_verified      Boolean?                  @default(false)
+  annotations      annotations[]
+  note_chunks      note_chunks[]
+  note_reviews     note_reviews[]
+  note_ratings     note_ratings[]
+  subjects         subjects                  @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notes_ibfk_1")
+  users            users                     @relation(fields: [uploaded_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notes_ibfk_2")
+  videos           videos[]
+  group_messages   group_messages[]
+
+  @@index([subject_id], map: "idx_notes_subject")
+  @@index([uploaded_by], map: "uploaded_by")
+}
+
+model note_reviews {
+  id               Int       @id @default(autoincrement())
+  user_id          Int
+  note_id          Int
+  ease_factor      Float     @default(2.5)
+  interval         Int       @default(0)
+  next_review_date DateTime  @db.Date
+  repetitions      Int       @default(0)
+  last_reviewed_at DateTime? @default(now()) @db.Timestamp(0)
+  
+  users            users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  notes            notes     @relation(fields: [note_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id], map: "idx_note_reviews_user")
+  @@index([note_id], map: "idx_note_reviews_note")
+  @@unique([user_id, note_id], map: "unique_user_note_review")
+}
+
+model notifications {
+  id         Int                @id @default(autoincrement())
+  user_id    Int
+  type       notifications_type
+  title      String             @db.VarChar(255)
+  message    String?            @db.Text
+  link       String?            @db.VarChar(500)
+  is_read    Boolean?           @default(false)
+  created_at DateTime?          @default(now()) @db.Timestamp(0)
+  users      users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "notifications_ibfk_1")
+
+  @@index([is_read], map: "idx_notifications_read")
+  @@index([user_id], map: "idx_notifications_user")
+}
+
+model platform_settings {
+  setting_key   String    @id @db.VarChar(100)
+  setting_value String    @db.VarChar(255)
+  updated_at    DateTime? @default(now()) @db.Timestamp(0)
+}
+
+model poll_options {
+  id          Int          @id @default(autoincrement())
+  poll_id     Int
+  option_text String       @db.VarChar(255)
+  sort_order  Int?         @default(0)
+  polls       polls        @relation(fields: [poll_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "poll_options_ibfk_1")
+  poll_votes  poll_votes[]
+
+  @@index([poll_id], map: "poll_id")
+}
+
+model poll_votes {
+  id           Int          @id @default(autoincrement())
+  poll_id      Int
+  option_id    Int
+  user_id      Int
+  created_at   DateTime?    @default(now()) @db.Timestamp(0)
+  polls        polls        @relation(fields: [poll_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "poll_votes_ibfk_1")
+  poll_options poll_options @relation(fields: [option_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "poll_votes_ibfk_2")
+  users        users        @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "poll_votes_ibfk_3")
+
+  @@unique([poll_id, user_id], map: "unique_poll_vote")
+  @@index([option_id], map: "option_id")
+  @@index([user_id], map: "user_id")
+}
+
+model polls {
+  id           Int              @id @default(autoincrement())
+  author_id    Int
+  subject_id   Int?
+  question     String           @db.Text
+  poll_type    polls_poll_type? @default(OPINION)
+  is_anonymous Boolean?         @default(false)
+  expires_at   DateTime?        @db.Timestamp(0)
+  created_at   DateTime?        @default(now()) @db.Timestamp(0)
+  poll_options poll_options[]
+  poll_votes   poll_votes[]
+  users        users            @relation(fields: [author_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "polls_ibfk_1")
+  subjects     subjects?        @relation(fields: [subject_id], references: [id], onUpdate: NoAction, map: "polls_ibfk_2")
+
+  @@index([author_id], map: "author_id")
+  @@index([subject_id], map: "subject_id")
+}
+
+model pomodoro_sessions {
+  id               Int       @id @default(autoincrement())
+  user_id          Int
+  subject_id       Int?
+  duration_minutes Int
+  completed_at     DateTime? @default(now()) @db.Timestamp(0)
+  users            users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "pomodoro_sessions_ibfk_1")
+  subjects         subjects? @relation(fields: [subject_id], references: [id], onUpdate: NoAction, map: "pomodoro_sessions_ibfk_2")
+
+  @@index([subject_id], map: "subject_id")
+  @@index([user_id], map: "user_id")
+}
+
+model reputation_log {
+  id         Int       @id @default(autoincrement())
+  user_id    Int
+  points     Int
+  reason     String?   @db.VarChar(255)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "reputation_log_ibfk_1")
+
+  @@index([user_id], map: "idx_reputation_user")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model revision_log {
+  id              Int             @id @default(autoincrement())
+  topic_id        Int
+  revised_at      DateTime?       @default(now()) @db.Timestamp(0)
+  confidence      Int
+  revision_topics revision_topics @relation(fields: [topic_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "revision_log_ibfk_1")
+
+  @@index([topic_id], map: "topic_id")
+}
+
+model revision_topics {
+  id               Int                     @id @default(autoincrement())
+  user_id          Int
+  subject_id       Int
+  topic_name       String                  @db.VarChar(255)
+  learned_at       DateTime?               @default(now()) @db.Timestamp(0)
+  next_revision_at DateTime                @db.Date
+  revision_count   Int?                    @default(0)
+  status           revision_topics_status? @default(PENDING)
+  // SM-2 Spaced Repetition fields
+  ease_factor      Float?                  @default(2.5)   // Controls interval growth rate (min 1.3)
+  interval_days    Int?                    @default(1)     // Days until next review
+  revision_log     revision_log[]
+  users            users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "revision_topics_ibfk_1")
+  subjects         subjects                @relation(fields: [subject_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "revision_topics_ibfk_2")
+
+  @@index([subject_id], map: "subject_id")
+  @@index([user_id], map: "user_id")
+}
+
+model study_goals {
+  id           Int       @id @default(autoincrement())
+  user_id      Int
+  subject_id   Int?
+  title        String    @db.VarChar(255)
+  target_date  DateTime? @db.Date
+  is_completed Boolean?  @default(false)
+  created_at   DateTime? @default(now()) @db.Timestamp(0)
+  users        users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "study_goals_ibfk_1")
+  subjects     subjects? @relation(fields: [subject_id], references: [id], onUpdate: NoAction, map: "study_goals_ibfk_2")
+
+  @@index([subject_id], map: "subject_id")
+  @@index([user_id], map: "user_id")
+}
+
+model study_groups {
+  id             Int              @id @default(autoincrement())
+  name           String           @db.VarChar(255)
+  description    String?          @db.Text
+  subject        String?          @db.VarChar(100)
+  color          String?          @default("#3b82f6") @db.VarChar(20)
+  max_members    Int?             @default(20)
+  created_by     Int
+  created_at     DateTime?        @default(now()) @db.Timestamp(0)
+  group_members  group_members[]
+  group_messages group_messages[]
+  group_join_requests group_join_requests[]
+  users          users            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "study_groups_ibfk_1")
+
+  @@index([created_by], map: "created_by")
+}
+
+model study_plans {
+  id          Int                     @id @default(autoincrement())
+  user_id     Int
+  day_of_week study_plans_day_of_week
+  start_time  DateTime                @db.Time(0)
+  end_time    DateTime                @db.Time(0)
+  subject_id  Int?
+  label       String                  @db.VarChar(100)
+  color       String?                 @default("#6366f1") @db.VarChar(20)
+  created_at  DateTime?               @default(now()) @db.Timestamp(0)
+  users       users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "study_plans_ibfk_1")
+  subjects    subjects?               @relation(fields: [subject_id], references: [id], onUpdate: NoAction, map: "study_plans_ibfk_2")
+
+  @@index([subject_id], map: "subject_id")
+  @@index([user_id], map: "user_id")
+}
+
+model study_streaks {
+  id              Int       @id @default(autoincrement())
+  user_id         Int       @unique(map: "unique_user_streak")
+  current_streak  Int?      @default(0)
+  longest_streak  Int?      @default(0)
+  last_study_date DateTime? @db.Date
+  users           users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "study_streaks_ibfk_1")
+}
+
+model subject_connections {
+  id                                                  Int       @id @default(autoincrement())
+  subject_a_id                                        Int
+  subject_b_id                                        Int
+  connection_type                                     String    @db.VarChar(50)
+  description                                         String?   @db.Text
+  created_by                                          Int
+  created_at                                          DateTime? @default(now()) @db.Timestamp(0)
+  subjects_subject_connections_subject_a_idTosubjects subjects  @relation("subject_connections_subject_a_idTosubjects", fields: [subject_a_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "subject_connections_ibfk_1")
+  subjects_subject_connections_subject_b_idTosubjects subjects  @relation("subject_connections_subject_b_idTosubjects", fields: [subject_b_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "subject_connections_ibfk_2")
+  users                                               users     @relation(fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "subject_connections_ibfk_3")
+
+  @@unique([subject_a_id, subject_b_id], map: "unique_connection")
+  @@index([created_by], map: "created_by")
+  @@index([subject_b_id], map: "subject_b_id")
+}
+
+model subjects {
+  id                                                             Int                   @id @default(autoincrement())
+  course_code                                                    String                @db.VarChar(20)
+  section                                                        String                @default("A") @db.VarChar(20)
+  name                                                           String                @db.VarChar(255)
+  department                                                     String                @db.VarChar(100)
+  semester                                                       Int?
+  faculty_id                                                     Int
+  created_at                                                     DateTime?             @default(now()) @db.Timestamp(0)
+  content_cross_refs                                             content_cross_refs[]
+  doubts                                                         doubts[]
+  enrollments                                                    enrollments[]
+  knowledge_trails                                               knowledge_trails[]
+  note_embeddings                                                note_embeddings[]
+  notes                                                          notes[]
+  polls                                                          polls[]
+  pomodoro_sessions                                              pomodoro_sessions[]
+  revision_topics                                                revision_topics[]
+  study_goals                                                    study_goals[]
+  study_plans                                                    study_plans[]
+  subject_connections_subject_connections_subject_a_idTosubjects subject_connections[] @relation("subject_connections_subject_a_idTosubjects")
+  subject_connections_subject_connections_subject_b_idTosubjects subject_connections[] @relation("subject_connections_subject_b_idTosubjects")
+  users                                                          users                 @relation(fields: [faculty_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "subjects_ibfk_1")
+  videos                                                         videos[]
+  question_papers                                                question_papers[]
+
+  @@unique([course_code, section], map: "course_code")
+  @@index([faculty_id], map: "faculty_id")
+  @@index([course_code], map: "idx_subjects_course_code")
+  @@index([department], map: "idx_subjects_department")
+}
+
+model trail_nodes {
+  id               Int              @id @default(autoincrement())
+  trail_id         Int
+  doubt_id         Int
+  sort_order       Int?             @default(0)
+  note             String?          @db.Text
+  created_at       DateTime?        @default(now()) @db.Timestamp(0)
+  knowledge_trails knowledge_trails @relation(fields: [trail_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "trail_nodes_ibfk_1")
+  doubts           doubts           @relation(fields: [doubt_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "trail_nodes_ibfk_2")
+  trail_progress   trail_progress[]
+  trail_comments   trail_comments[]
+
+  @@index([doubt_id], map: "doubt_id")
+  @@index([trail_id], map: "trail_id")
+}
+
+model users {
+  id                                     Int                      @id @default(autoincrement())
+  user_id                                String                   @unique(map: "user_id") @db.VarChar(50)
+  email                                  String?                  @unique(map: "email") @db.VarChar(255)
+  password_hash                          String                   @db.VarChar(255)
+  name                                   String                   @db.VarChar(255)
+  role                                   users_role
+  department                             String?                  @db.VarChar(100)
+  reputation_points                      Int?                     @default(0)
+  avatar_url                             String?                  @db.VarChar(500)
+  created_at                             DateTime?                @default(now()) @db.Timestamp(0)
+  bio                                    String?                  @db.Text
+  github_url                             String?                  @db.VarChar(255)
+  linkedin_url                           String?                  @db.VarChar(255)
+  twitter_url                            String?                  @db.VarChar(255)
+  website_url                            String?                  @db.VarChar(255)
+  skills                                 String?                  @db.VarChar(500)
+  study_goal                             String?                  @db.VarChar(255)
+  office_hours                           String?                  @db.VarChar(255)
+  endorsements                           Int?                     @default(0)
+  current_streak                         Int?                     @default(0)
+  mentorship_status                      users_mentorship_status? @default(NONE)
+
+  // Security Fields
+  email_verified                         Boolean?                 @default(false)
+  login_attempts                         Int?                     @default(0)
+  locked_until                           DateTime?                @db.Timestamp(0)
+  password_reset_token                   String?                  @db.VarChar(255)
+  password_reset_expires                 DateTime?                @db.Timestamp(0)
+  last_login_at                          DateTime?                @db.Timestamp(0)
+  // Moderation status
+  is_suspended                           Boolean?                 @default(false)
+  suspended_until                        DateTime?                @db.Timestamp(0)
+  suspension_reason                      String?                  @db.Text
+  is_banned                              Boolean?                 @default(false)
+  
+  // Teacher Specific Fields
+  scopus_id                              String?                  @db.VarChar(100)
+  google_scholar_url                     String?                  @db.VarChar(255)
+  publications                           String?                  @db.Text
+  research_interests                     String?                  @db.Text
+  ongoing_projects                       String?                  @db.Text
+  education_background                   String?                  @db.Text
+  awards_recognitions                    String?                  @db.Text
+  teaching_philosophy                    String?                  @db.Text
+  availability_status                    String?                  @db.VarChar(100)
+  patents                                String?                  @db.Text
+  speaking_engagements                   String?                  @db.Text
+  professional_memberships               String?                  @db.Text
+  consultancy_work                       String?                  @db.Text
+  subjects_taught_historically           String?                  @db.Text
+
+  // Student Specific Fields
+  projects                               String?                  @db.Text
+  certifications                         String?                  @db.Text
+  achievements                           String?                  @db.Text
+  resume_url                             String?                  @db.VarChar(500)
+  portfolio_url                          String?                  @db.VarChar(500)
+  current_semester                       Int?
+  career_goals                           String?                  @db.Text
+  extracurriculars                       String?                  @db.Text
+  preferred_roles                        String?                  @db.VarChar(500)
+  internship_experience                  String?                  @db.Text
+  competitions                           String?                  @db.Text
+  languages                              String?                  @db.VarChar(255)
+  volunteer_work                         String?                  @db.Text
+  study_preferences                      String?                  @db.VarChar(255)
+
+  activity_log                           activity_log[]
+  admin_audit_log                        admin_audit_log[]
+  annotations                            annotations[]
+  bookmarks                              bookmarks[]
+  collections                            collections[]
+  comment_votes                          comment_votes[]
+  comments                               comments[]
+  content_cross_refs                     content_cross_refs[]
+  doubt_answers                          doubt_answers[]
+  doubt_links                            doubt_links[]
+  doubts_doubts_asked_byTousers          doubts[]                 @relation("doubts_asked_byTousers")
+  doubts_doubts_target_faculty_idTousers doubts[]                 @relation("doubts_target_faculty_idTousers")
+  enrollments                            enrollments[]
+  event_feedbacks                        event_feedbacks[]
+  events                                 events[]
+  focus_sessions                         focus_sessions?
+  group_members                          group_members[]
+  group_messages                         group_messages[]
+  idea_votes                             idea_votes[]
+  ideas                                  ideas[]
+  knowledge_trails                       knowledge_trails[]
+  notes                                  notes[]
+  note_reviews                           note_reviews[]
+  notifications                          notifications[]
+  poll_votes                             poll_votes[]
+  polls                                  polls[]
+  pomodoro_sessions                      pomodoro_sessions[]
+  reputation_log                         reputation_log[]
+  revision_topics                        revision_topics[]
+  study_goals                            study_goals[]
+  study_groups                           study_groups[]
+  group_join_requests                    group_join_requests[]
+  study_plans                            study_plans[]
+  study_streaks                          study_streaks?
+  subject_connections                    subject_connections[]
+  subjects                               subjects[]
+  videos                                 videos[]
+  reports                                reports[]
+  trail_progress                         trail_progress[]
+  daily_metrics                          daily_metrics[]
+  question_papers                        question_papers[]
+  note_ratings                           note_ratings[]
+  trail_comments                         trail_comments[]
+  trail_views                            trail_views[]
+  quick_notes                            quick_notes[]
+
+  @@index([reputation_points(sort: Desc)], map: "idx_users_reputation")
+}
+
+model daily_metrics {
+  id                  Int       @id @default(autoincrement())
+  user_id             Int
+  date                DateTime  @db.Date
+  focus_minutes       Int       @default(0)
+  productivity_score  Int       @default(0)
+  revisions_completed Int       @default(0)
+  goals_completed     Int       @default(0)
+  users               users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, date], map: "unique_user_date_metrics")
+  @@index([user_id], map: "idx_daily_metrics_user")
+}
+
+model videos {
+  id            Int               @id @default(autoincrement())
+  title         String            @db.VarChar(255)
+  description   String?           @db.Text
+  youtube_url   String            @db.VarChar(500)
+  youtube_id    String            @db.VarChar(50)
+  video_type    videos_video_type @default(SINGLE)
+  thumbnail_url String?           @db.VarChar(500)
+  difficulty_level content_difficulty_level? @default(BEGINNER)
+  importance    content_importance? @default(MEDIUM)
+  tags          Json?
+  timestamps    Json?
+  subject_id    Int
+  note_id       Int?
+  uploaded_by   Int
+  created_at    DateTime?         @default(now()) @db.Timestamp(0)
+  subjects      subjects          @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "videos_ibfk_1")
+  notes         notes?            @relation(fields: [note_id], references: [id], onUpdate: NoAction, map: "videos_ibfk_2")
+  users         users             @relation(fields: [uploaded_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "videos_ibfk_3")
+  shared_in_group_messages group_messages[] @relation("shared_video_messages")
+
+  @@index([note_id], map: "idx_videos_note")
+  @@index([subject_id], map: "idx_videos_subject")
+  @@index([uploaded_by], map: "uploaded_by")
+}
+
+model question_papers {
+  id           Int                       @id @default(autoincrement())
+  title        String                    @db.VarChar(255)
+  exam_type    question_papers_exam_type
+  year         Int
+  file_url     String                    @db.VarChar(500)
+  has_solution Boolean?                  @default(false)
+  subject_id   Int
+  uploaded_by  Int
+  created_at   DateTime?                 @default(now()) @db.Timestamp(0)
+  subjects     subjects                  @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "question_papers_ibfk_1")
+  users        users                     @relation(fields: [uploaded_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "question_papers_ibfk_2")
+  shared_in_group_messages group_messages[] @relation("shared_paper_messages")
+
+  @@index([subject_id], map: "subject_id")
+  @@index([uploaded_by], map: "uploaded_by")
+}
+
+enum content_cross_refs_item_type {
+  NOTE
+  VIDEO
+  DOUBT
+}
+
+enum activity_log_action_type {
+  VIEW_NOTE
+  WATCH_VIDEO
+  ASK_DOUBT
+  ANSWER_DOUBT
+  TAKE_QUIZ
+  POMODORO
+}
+
+enum bookmarks_item_type {
+  NOTE
+  VIDEO
+  DOUBT
+  IDEA
+  TRAIL
+}
+
+enum comments_item_type {
+  NOTE
+  IDEA
+  PAPER
+  EVENT
+  DOUBT
+  VIDEO
+  POLL
+}
+
+enum notifications_type {
+  DOUBT_REPLY
+  EVENT
+  REPUTATION
+  NOTE_UPLOAD
+  SYSTEM
+  GROUP_JOIN
+  GROUP_MESSAGE
+}
+
+enum study_plans_day_of_week {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum comment_votes_vote_type {
+  UP
+  DOWN
+}
+
+enum doubt_links_link_type {
+  PREREQUISITE
+  RELATED
+  BUILDS_ON
+}
+
+enum group_members_role {
+  ADMIN
+  MEMBER
+}
+
+enum group_messages_message_type {
+  TEXT
+  IMAGE
+  FILE
+  NOTE
+  PAPER
+  VIDEO
+}
+
+enum content_difficulty_level {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum content_importance {
+  LOW
+  MEDIUM
+  HIGH
+  EXAM_CRITICAL
+}
+
+enum idea_votes_vote_type {
+  UP
+  DOWN
+}
+
+enum doubts_expected_format {
+  BRIEF
+  STEP_BY_STEP
+  CODE
+  LINKS
+}
+
+enum polls_poll_type {
+  OPINION
+  KNOWLEDGE_CHECK
+}
+
+enum users_role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum videos_video_type {
+  SINGLE
+  PLAYLIST
+}
+
+enum question_papers_exam_type {
+  MID_TERM
+  END_SEMESTER
+  UNIT_TEST
+  ASSIGNMENT
+  PRACTICE
+}
+
+enum revision_topics_status {
+  PENDING
+  DONE
+}
+
+enum doubt_answers_teacher_status {
+  NONE
+  CORRECT
+  INCORRECT
+}
+
+enum doubts_difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum doubts_urgency {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum doubts_related_to {
+  HOMEWORK
+  EXAM
+  LAB
+  PROJECT
+  CURIOSITY
+}
+
+enum users_mentorship_status {
+  AVAILABLE
+  SEEKING
+  NONE
+}
+
+enum reports_category {
+  INAPPROPRIATE_LANGUAGE
+  HARASSMENT
+  SPAM
+  PLAGIARISM
+  OTHER
+}
+
+enum reports_severity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+
+model reports {
+  id           Int       @id @default(autoincrement())
+  reporter_id  Int
+  item_type    reports_item_type
+  item_id      Int
+  // Legacy free-text reason column (kept for backwards compatibility)
+  reason       String    @db.Text
+  // Structured fields for moderation
+  category     reports_category?
+  details      String?   @db.Text
+  severity     reports_severity? @default(MEDIUM)
+  anonymous    Boolean?  @default(false)
+  evidence_url String?   @db.VarChar(500)
+  status       reports_status? @default(PENDING)
+  created_at   DateTime? @default(now()) @db.Timestamp(0)
+  users        users     @relation(fields: [reporter_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([reporter_id])
+}
+
+model group_join_requests {
+  id         Int       @id @default(autoincrement())
+  group_id   Int
+  user_id    Int
+  message    String?   @db.Text
+  status     group_join_requests_status? @default(PENDING)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+  study_groups study_groups @relation(fields: [group_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users        users        @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([group_id, user_id])
+  @@index([group_id])
+  @@index([user_id])
+}
+
+enum group_join_requests_status {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum reports_item_type {
+  DOUBT
+  ANSWER
+  IDEA
+  GROUP_MESSAGE
+  NOTE
+}
+
+enum reports_status {
+  PENDING
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+model trail_progress {
+  id           Int              @id @default(autoincrement())
+  user_id      Int
+  trail_id     Int
+  node_id      Int
+  completed_at DateTime?        @default(now()) @db.Timestamp(0)
+  users        users            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  trails       knowledge_trails @relation(fields: [trail_id], references: [id], onDelete: Cascade)
+  nodes        trail_nodes      @relation(fields: [node_id], references: [id], onDelete: Cascade)
+  
+  @@unique([user_id, node_id])
+  @@index([user_id])
+  @@index([trail_id])
+  @@index([node_id])
+}
+
+model note_ratings {
+  id         Int       @id @default(autoincrement())
+  note_id    Int
+  user_id    Int
+  rating     Int
+  review     String?   @db.Text
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+  notes      notes     @relation(fields: [note_id], references: [id], onDelete: Cascade)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([note_id, user_id], map: "unique_note_user_rating")
+  @@index([note_id], map: "idx_note_ratings_note")
+}
+
+model trail_comments {
+  id               Int              @id @default(autoincrement())
+  trail_id         Int
+  node_id          Int
+  user_id          Int
+  content          String           @db.Text
+  parent_id        Int?
+  created_at       DateTime?        @default(now()) @db.Timestamp(0)
+  knowledge_trails knowledge_trails @relation(fields: [trail_id], references: [id], onDelete: Cascade)
+  trail_nodes      trail_nodes      @relation(fields: [node_id], references: [id], onDelete: Cascade)
+  users            users            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  parent           trail_comments?  @relation("trail_comment_replies", fields: [parent_id], references: [id], onDelete: Cascade)
+  replies          trail_comments[] @relation("trail_comment_replies")
+
+  @@index([trail_id], map: "idx_trail_comments_trail")
+  @@index([node_id], map: "idx_trail_comments_node")
+  @@index([user_id], map: "idx_trail_comments_user")
+  @@index([parent_id], map: "idx_trail_comments_parent")
+}
+
+model trail_views {
+  id         Int              @id @default(autoincrement())
+  trail_id   Int
+  user_id    Int
+  viewed_at  DateTime?        @default(now()) @db.Timestamp(0)
+  knowledge_trails knowledge_trails @relation(fields: [trail_id], references: [id], onDelete: Cascade)
+  users            users            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([trail_id, user_id, viewed_at], map: "unique_trail_user_view")
+  @@index([trail_id], map: "idx_trail_views_trail")
+  @@index([user_id], map: "idx_trail_views_user")
+  @@index([viewed_at], map: "idx_trail_views_date")
+}
+
+model quick_notes {
+  id         Int       @id @default(autoincrement())
+  user_id    Int
+  content    String    @db.Text
+  color      String?   @default("#dbeafe") @db.VarChar(20)
+  pinned     Boolean?  @default(false)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+  updated_at DateTime? @default(now()) @db.Timestamp(0)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id], map: "idx_quick_notes_user")
+}
