@@ -56,9 +56,11 @@ export async function POST(req: NextRequest) {
     
     // New metadata fields
     const rawUnit = formData.get('unit') as string | null;
+    const rawSemester = formData.get('semester') as string | null;
     const topicsCovered = formData.get('topicsCovered') as string | null;
     const examWeightage = formData.get('examWeightage') as string | null;
     const unit = rawUnit && !isNaN(parseInt(rawUnit, 10)) ? parseInt(rawUnit, 10) : null;
+    const semester = rawSemester && !isNaN(parseInt(rawSemester, 10)) ? parseInt(rawSemester, 10) : null;
 
     if (!file) {
       return validationError('File is required');
@@ -127,7 +129,7 @@ export async function POST(req: NextRequest) {
       } catch { /* ignore JSON error */ }
 
       const noteResult = await query<{ insertId: number }>(
-        'INSERT INTO notes (title, description, file_url, subject_id, uploaded_by, page_count, difficulty_level, importance, tags, unit, topics_covered, exam_weightage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO notes (title, description, file_url, subject_id, uploaded_by, page_count, difficulty_level, importance, tags, unit, semester, topics_covered, exam_weightage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           title, 
           description || null, 
@@ -139,6 +141,7 @@ export async function POST(req: NextRequest) {
           importance || 'MEDIUM',
           tagsJson,
           unit,
+          semester,
           topicsCovered,
           examWeightage
         ]
@@ -146,8 +149,8 @@ export async function POST(req: NextRequest) {
       noteId = (noteResult as unknown as { insertId: number }).insertId;
     } else {
       const noteResult = await query<{ insertId: number }>(
-        'INSERT INTO notes (title, description, file_url, subject_id, uploaded_by, page_count, unit, topics_covered, exam_weightage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [title, description || null, fileUrl, subjectId, session.id, pageCount, unit, topicsCovered, examWeightage]
+        'INSERT INTO notes (title, description, file_url, subject_id, uploaded_by, page_count, unit, semester, topics_covered, exam_weightage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [title, description || null, fileUrl, subjectId, session.id, pageCount, unit, semester, topicsCovered, examWeightage]
       );
       noteId = (noteResult as unknown as { insertId: number }).insertId;
     }

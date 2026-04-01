@@ -42,6 +42,7 @@ export default function UploadPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [unit, setUnit] = useState('');
+  const [semester, setSemester] = useState('');
   const [topicsCovered, setTopicsCovered] = useState('');
   const [examWeightage, setExamWeightage] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -200,6 +201,7 @@ export default function UploadPage() {
       formData.append('importance', importance);
       formData.append('tags', tags);
       if (unit) formData.append('unit', unit);
+      if (semester) formData.append('semester', semester);
       if (topicsCovered) formData.append('topicsCovered', topicsCovered);
       if (examWeightage) formData.append('examWeightage', examWeightage);
 
@@ -227,6 +229,7 @@ export default function UploadPage() {
         setDifficultyLevel('BEGINNER');
         setImportance('MEDIUM');
         setUnit('');
+        setSemester('');
         setTopicsCovered('');
         setExamWeightage('');
         setFile(null);
@@ -571,7 +574,19 @@ export default function UploadPage() {
                   className="w-full px-4 py-3 rounded-xl bg-(--muted) border border-(--border-color) focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20 outline-none text-sm"
                 />
               </div>
-              <div className="md:col-span-2">
+              <div>
+                <label className="block text-sm font-semibold mb-2">Semester <span className="font-normal text-(--muted-fg)">(optional)</span></label>
+                <input
+                  type="number"
+                  min="1"
+                  max="10"
+                  value={semester}
+                  onChange={(e) => setSemester(e.target.value)}
+                  placeholder="e.g. 3"
+                  className="w-full px-4 py-3 rounded-xl bg-(--muted) border border-(--border-color) focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/20 outline-none text-sm"
+                />
+              </div>
+              <div>
                 <label className="block text-sm font-semibold mb-2">Topics Covered <span className="font-normal text-(--muted-fg)">(optional)</span></label>
                 <input
                   type="text"

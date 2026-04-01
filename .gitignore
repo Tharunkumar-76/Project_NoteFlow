@@ -39,3 +39,9 @@ next-env.d.ts
 # /prisma/migrations/ (usually good to keep in git)
 *.db
 *.db-journal
+
+# Temp / debug output
+*.log
+/*.txt
+!/README.md
+!/SECURITY.md

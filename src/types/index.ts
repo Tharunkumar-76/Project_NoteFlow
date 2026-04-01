@@ -43,6 +43,7 @@ export interface Note {
   course_code?: string;
   subject_name?: string;
   uploader_name?: string;
+  semester?: number;
 }
 
 export interface Video {

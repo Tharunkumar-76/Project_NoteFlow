@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     const subjectId = searchParams.get('subjectId');
 
     let sql = `
-      SELECT n.*, s.course_code, s.name as subject_name, s.department, s.semester, u.name as uploader_name,
+      SELECT n.*, s.course_code, s.name as subject_name, s.department, COALESCE(n.semester, s.semester) as semester, u.name as uploader_name,
         (SELECT COUNT(*) FROM bookmarks WHERE item_type = 'NOTE' AND item_id = n.id) as bookmark_count,
         (SELECT IFNULL(AVG(rating), 0) FROM note_ratings WHERE note_id = n.id) as average_rating,
         (SELECT COUNT(*) FROM note_ratings WHERE note_id = n.id) as rating_count
